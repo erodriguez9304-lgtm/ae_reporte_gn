@@ -358,6 +358,89 @@ function buildSlot(itemId, slotName) {
 
 function toggleArea(id) { document.getElementById('area-'+id).classList.toggle('open'); }
 
+var STORAGE_KEY = 'ae_reporte_draft';
+
+function saveToStorage() {
+  try {
+    var draft = {
+      folio: document.getElementById('folioDisplay').textContent,
+      sucursal: document.getElementById('sucursal').value,
+      tecnico: document.getElementById('tecnico').value,
+      fecha: document.getElementById('fecha').value,
+      horaEntrada: document.getElementById('horaEntrada').value,
+      horaSalida: document.getElementById('horaSalida').value,
+      itSupport: document.getElementById('itSupport').value,
+      notasFinales: document.getElementById('notasFinales') ? document.getElementById('notasFinales').value : '',
+      checkState: checkState,
+      screen: currentScreen,
+      photos: photoFiles
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(draft));
+  } catch(e) {}
+}
+
+function loadFromStorage() {
+  try {
+    var raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return false;
+    var draft = JSON.parse(raw);
+    if (!draft) return false;
+
+    if (draft.folio) document.getElementById('folioDisplay').textContent = draft.folio;
+    if (draft.sucursal) document.getElementById('sucursal').value = draft.sucursal;
+    if (draft.tecnico) document.getElementById('tecnico').value = draft.tecnico;
+    if (draft.fecha) document.getElementById('fecha').value = draft.fecha;
+    if (draft.horaEntrada) document.getElementById('horaEntrada').value = draft.horaEntrada;
+    if (draft.horaSalida) document.getElementById('horaSalida').value = draft.horaSalida;
+    if (draft.itSupport) document.getElementById('itSupport').value = draft.itSupport;
+
+    if (draft.checkState) {
+      Object.keys(draft.checkState).forEach(function(id) {
+        if (checkState[id] !== undefined) {
+          checkState[id] = draft.checkState[id];
+        }
+      });
+    }
+
+    if (draft.photos) {
+      Object.keys(draft.photos).forEach(function(key) {
+        photoFiles[key] = draft.photos[key];
+      });
+    }
+
+    return true;
+  } catch(e) { return false; }
+}
+
+function restoreChecklistUI() {
+  Object.keys(checkState).forEach(function(id) {
+    var st = checkState[id];
+    if (!st.status) return;
+    var item = document.getElementById('item-' + id);
+    if (!item) return;
+    var btn = item.querySelector('.status-btn.' + st.status);
+    if (btn) btn.classList.add('selected');
+    var cf = document.getElementById('comment-' + id);
+    if (cf) {
+      if (st.comment) cf.value = st.comment;
+      if (st.status === 'obs' || st.status === 'fail') cf.classList.add('visible');
+    }
+    updateBadge(id);
+  });
+  Object.keys(photoFiles).forEach(function(key) {
+    var img = document.getElementById('img-' + key);
+    var slot = document.getElementById('slot-' + key);
+    if (img && slot) {
+      img.src = photoFiles[key];
+      slot.classList.add('has-photo');
+    }
+  });
+}
+
+function clearStorage() {
+  try { localStorage.removeItem(STORAGE_KEY); } catch(e) {}
+}
+
 function setStatus(itemId, status, btn) {
   checkState[itemId].status = status;
   btn.closest('.check-item').querySelectorAll('.status-btn').forEach(function(b){b.classList.remove('selected');});
@@ -365,9 +448,10 @@ function setStatus(itemId, status, btn) {
   var cf = document.getElementById('comment-'+itemId);
   if(status==='obs'||status==='fail') cf.classList.add('visible'); else cf.classList.remove('visible');
   updateBadge(itemId);
+  saveToStorage();
 }
 
-function saveComment(itemId,val){checkState[itemId].comment=val;}
+function saveComment(itemId,val){checkState[itemId].comment=val; saveToStorage();}
 
 function updateBadge(itemId) {
   var area=null;
@@ -392,6 +476,7 @@ function handlePhoto(key,input) {
       img.src=c;
       document.getElementById('slot-'+key).classList.add('has-photo');
       input.value='';
+      saveToStorage();
     });
   };
   reader.readAsDataURL(input.files[0]);
@@ -405,6 +490,7 @@ function removePhoto(event,key) {
   document.getElementById('slot-'+key).classList.remove('has-photo');
   document.getElementById('file-cam-'+key).value='';
   document.getElementById('file-gal-'+key).value='';
+  saveToStorage();
 }
 
 function compressImage(dataUrl,maxW,quality,callback) {
@@ -464,6 +550,7 @@ function goToScreen(n) {
   if(n===3){btn.textContent='Generar PDF';btn.className='btn-next generate';}
   else{btn.textContent='Continuar';btn.className='btn-next';}
   if(n===3)initFirma();
+  saveToStorage();
   window.scrollTo(0,0);
 }
 
@@ -701,6 +788,7 @@ async function generatePDF(){
 
     var fname='Reporte_GN_AE_'+sucursal.replace(/\s+/g,'-')+'_'+folio+'.pdf';
     doc.save(fname);
+    clearStorage();
   }catch(err){
     alert('Error generando PDF: '+err.message+'\n'+err.stack);
   }
@@ -708,10 +796,41 @@ async function generatePDF(){
 }
 
 document.addEventListener('DOMContentLoaded',function(){
-  document.getElementById('folioDisplay').textContent=generateFolio();
-  document.getElementById('fecha').value=new Date().toISOString().split('T')[0];
+  var hasDraft = loadFromStorage();
+
+  if (!hasDraft) {
+    document.getElementById('folioDisplay').textContent = generateFolio();
+    document.getElementById('fecha').value = new Date().toISOString().split('T')[0];
+  }
+
   buildChecklist();
-  document.getElementById('btnBack').style.display='none';
+
+  if (hasDraft) {
+    restoreChecklistUI();
+    if (confirm('Hay un reporte en progreso. ¿Continuar donde lo dejaste?')) {
+      // stay on screen 1, user navigates manually
+    } else {
+      clearStorage();
+      document.getElementById('folioDisplay').textContent = generateFolio();
+      document.getElementById('fecha').value = new Date().toISOString().split('T')[0];
+      document.getElementById('sucursal').value = '';
+      document.getElementById('tecnico').value = '';
+      document.getElementById('horaEntrada').value = '';
+      document.getElementById('horaSalida').value = '';
+      document.getElementById('itSupport').value = '';
+      Object.keys(checkState).forEach(function(id){ checkState[id]={status:null,comment:''};});
+      photoFiles = {};
+      buildChecklist();
+    }
+  }
+
+  // Save fields on change
+  ['sucursal','tecnico','fecha','horaEntrada','horaSalida','itSupport'].forEach(function(id){
+    var el = document.getElementById(id);
+    if (el) el.addEventListener('change', saveToStorage);
+  });
+
+  document.getElementById('btnBack').style.display = 'none';
 });
 </script>
 </body>
