@@ -343,7 +343,7 @@ function buildSlot(itemId, slotName) {
     '<span class="slot-icon">+</span><span class="slot-label">' + label + '</span>' +
     '<div class="remove-btn" onclick="removePhoto(event,\'' + key + '\')">x</div>' +
     '<img id="img-' + key + '" src="" style="display:none"></div>' +
-    '<input type="file" id="file-' + key + '" accept="image/*" capture="environment" onchange="handlePhoto(\'' + key + '\',this)">';
+    '<input type="file" id="file-' + key + '" accept="image/*" onchange="handlePhoto(\'' + key + '\',this)">';
 }
 
 function toggleArea(id) { document.getElementById('area-'+id).classList.toggle('open'); }
@@ -609,19 +609,26 @@ async function generatePDF(){
 
         var keys=Object.keys(photoFiles).filter(function(k){return k.indexOf(item.id+'-')===0;});
         if(keys.length>0){
-          var pW=55,pH=38,perRow=3,px=M+4,py=y+2;
-          checkY(pH+6);
+          var pW=56,pH=40,perRow=3,col=0;
+          checkY(pH+10);
+          var py=y+2; var px=M+4;
           keys.forEach(function(k,idx){
-            if(idx>0&&idx%perRow===0){py+=pH+4;px=M+4;checkY(pH+6);}
+            if(col===perRow){
+              col=0;
+              y=py+pH+6;
+              checkY(pH+10);
+              py=y; px=M+4;
+            }
             try{
               var lbl=k.indexOf('antes')!==-1?'ANTES':k.indexOf('despues')!==-1?'DESPUES':'FOTO';
               doc.addImage(photoFiles[k],'JPEG',px,py,pW,pH,undefined,'FAST');
-              doc.setFillColor(204,34,41,0.85);
+              doc.setFillColor(204,34,41);
               doc.rect(px,py+pH-5,pW,5,'F');
               doc.setFontSize(5.5);doc.setFont('helvetica','bold');doc.setTextColor(255,255,255);
               doc.text(lbl,px+pW/2,py+pH-1.5,{align:'center'});
             }catch(e){}
-            px+=pW+4;
+            px+=pW+5;
+            col++;
           });
           y=py+pH+6;
         }
